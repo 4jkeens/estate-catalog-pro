@@ -14,31 +14,32 @@ export default function Workspace({ dashboard }: WorkspaceProps) {
     useState<Section>("Dashboard");
 
   function renderSection() {
-    if (activeSection === "Dashboard") {
-      return dashboard;
+    switch (activeSection) {
+      case "Dashboard":
+        return dashboard;
+
+      case "Estates":
+        return <EstateManager />;
+
+      default:
+        return (
+          <main className="mx-auto max-w-7xl p-6 md:p-8">
+            <p className="text-sm font-semibold uppercase tracking-widest text-green-700">
+              Estate Catalog Pro
+            </p>
+
+            <h1 className="mt-2 text-4xl font-bold text-stone-800">
+              {activeSection}
+            </h1>
+
+            <div className="mt-8 rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
+              <p className="text-stone-600">
+                The {activeSection} workspace will be built next.
+              </p>
+            </div>
+          </main>
+        );
     }
-
-    if (activeSection === "Estates") {
-      return <EstateManager />;
-    }
-
-    return (
-      <main className="mx-auto max-w-7xl p-8">
-        <p className="text-sm font-semibold uppercase tracking-widest text-green-700">
-          Estate Catalog Pro
-        </p>
-
-        <h1 className="mt-2 text-4xl font-bold text-stone-800">
-          {activeSection}
-        </h1>
-
-        <div className="mt-8 rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
-          <p className="text-stone-600">
-            The {activeSection} workspace is ready for its next build.
-          </p>
-        </div>
-      </main>
-    );
   }
 
   return (

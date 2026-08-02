@@ -1,52 +1,82 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 type Estate = {
-  id: number;
+  id: string;
   name: string;
-  location: string;
-  items: number;
-  status: "Active" | "Archived";
+  location: string | null;
+  status: string;
+  item_count: number;
+  created_at: string;
 };
 
-const startingEstates: Estate[] = [
-  {
-    id: 1,
-    name: "Wicks Estate",
-    location: "Spokane, Washington",
-    items: 147,
-    status: "Active",
-  },
-];
-
 export default function EstateManager() {
-  const [estates, setEstates] = useState<Estate[]>(startingEstates);
+  const [estates, setEstates] = useState<Estate[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  function createEstate() {
-    const trimmedName = name.trim();
+  useEffect(() => {
+    void loadEstates();
+  }, []);
 
-    if (!trimmedName) {
+  async function loadEstates() {
+    setLoading(true);
+    setErrorMessage("");
+
+    const { data, error } = await supabase
+      .from("estates")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setErrorMessage(error.message);
+      setLoading(false);
       return;
     }
 
-    setEstates((current) => [
-      ...current,
-      {
-        id: Date.now(),
-        name: trimmedName,
-        location: location.trim() || "Location not entered",
-        items: 0,
-        status: "Active",
-      },
-    ]);
+    setEstates(data ?? []);
+    setLoading(false);
+  }
 
+  async function createEstate() {
+    const trimmedName = name.trim();
+
+    if (!trimmedName) {
+      setErrorMessage("Please enter an estate name.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+
+    const { data, error } = await supabase
+      .from("estates")
+      .insert({
+        name: trimmedName,
+        location: location.trim() || null,
+        status: "Active",
+        item_count: 0,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMessage(error.message);
+      setSaving(false);
+      return;
+    }
+
+    setEstates((current) => [data, ...current]);
     setName("");
     setLocation("");
     setShowForm(false);
+    setSaving(false);
   }
 
   return (
@@ -62,18 +92,27 @@ export default function EstateManager() {
           </h1>
 
           <p className="mt-2 text-stone-600">
-            Create an estate, open an existing estate, or archive completed work.
+            Create an estate and store it in your cloud database.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setShowForm(true)}
+          onClick={() => {
+            setErrorMessage("");
+            setShowForm(true);
+          }}
           className="rounded-xl bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800"
         >
           + Create Estate
         </button>
       </div>
+
+      {errorMessage && (
+        <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
+          {errorMessage}
+        </div>
+      )}
 
       {showForm && (
         <section className="mt-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -112,15 +151,22 @@ export default function EstateManager() {
           <div className="mt-6 flex gap-3">
             <button
               type="button"
-              onClick={createEstate}
-              className="rounded-xl bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800"
+              onClick={() => void createEstate()}
+              disabled={saving}
+              className="rounded-xl bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create Estate
+              {saving ? "Saving..." : "Create Estate"}
             </button>
 
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={() => {
+                setShowForm(false);
+                setName("");
+                setLocation("");
+                setErrorMessage("");
+              }}
+              disabled={saving}
               className="rounded-xl border border-stone-300 px-5 py-3 font-semibold text-stone-700 hover:bg-stone-100"
             >
               Cancel
@@ -129,55 +175,73 @@ export default function EstateManager() {
         </section>
       )}
 
-      <section className="mt-8 grid gap-5 lg:grid-cols-2">
-        {estates.map((estate) => (
-          <article
-            key={estate.id}
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-green-700">
-                  {estate.status}
-                </p>
+      <section className="mt-8">
+        {loading ? (
+          <div className="rounded-2xl border border-stone-200 bg-white p-8 text-stone-600 shadow-sm">
+            Loading estates...
+          </div>
+        ) : estates.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center">
+            <h2 className="text-xl font-bold text-stone-800">
+              No estates yet
+            </h2>
 
-                <h2 className="mt-1 text-2xl font-bold text-stone-800">
-                  {estate.name}
-                </h2>
-
-                <p className="mt-1 text-sm text-stone-500">
-                  {estate.location}
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-stone-100 px-4 py-3 text-center">
-                <p className="text-2xl font-bold text-stone-800">
-                  {estate.items}
-                </p>
-
-                <p className="text-xs uppercase tracking-wide text-stone-500">
-                  Items
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                className="rounded-xl bg-stone-900 px-4 py-3 font-semibold text-white hover:bg-stone-800"
+            <p className="mt-2 text-stone-500">
+              Create your first estate to begin cataloging items.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-2">
+            {estates.map((estate) => (
+              <article
+                key={estate.id}
+                className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
               >
-                Open Estate
-              </button>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-green-700">
+                      {estate.status}
+                    </p>
 
-              <button
-                type="button"
-                className="rounded-xl border border-stone-300 px-4 py-3 font-semibold text-stone-700 hover:bg-stone-100"
-              >
-                Print QR Labels
-              </button>
-            </div>
-          </article>
-        ))}
+                    <h2 className="mt-1 text-2xl font-bold text-stone-800">
+                      {estate.name}
+                    </h2>
+
+                    <p className="mt-1 text-sm text-stone-500">
+                      {estate.location || "No location entered"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-stone-100 px-4 py-3 text-center">
+                    <p className="text-2xl font-bold text-stone-800">
+                      {estate.item_count}
+                    </p>
+
+                    <p className="text-xs uppercase tracking-wide text-stone-500">
+                      Items
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    className="rounded-xl bg-stone-900 px-4 py-3 font-semibold text-white hover:bg-stone-800"
+                  >
+                    Open Estate
+                  </button>
+
+                  <button
+                    type="button"
+                    className="rounded-xl border border-stone-300 px-4 py-3 font-semibold text-stone-700 hover:bg-stone-100"
+                  >
+                    Print QR Labels
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </main>
   );
